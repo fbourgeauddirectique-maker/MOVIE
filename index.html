@@ -84,6 +84,13 @@ label{display:block;font-weight:600;margin:16px 0 6px}
 .barre i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--accent);min-width:3px}.barre span:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .ecart{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:11px 0;border-bottom:1px solid var(--ligne);min-height:44px}
 .ecart span:last-child{white-space:nowrap;color:var(--doux)}
+nav button{padding:0 2px}
+.dist{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:2px 16px 10px;scroll-snap-type:x proximity}
+.dist button{width:92px;flex:none;text-align:left;padding:0;font-size:13.5px;line-height:1.25;scroll-snap-align:start;scroll-margin-left:16px}
+.dist .aff{margin-bottom:6px}.dist b{display:block;font-weight:600}.dist .doux{font-size:13px}
+.prov{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:8px 0}.prov li{display:flex;align-items:center;gap:8px;background:var(--fond2);border-radius:10px;padding:6px 12px 6px 6px;font-size:14.5px}
+.prov img{width:32px;height:32px;border-radius:7px}
+.df h3{font-size:20px;margin:22px 0 10px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 84px);margin:auto;max-width:460px;width:auto;height:auto;border:0;background:var(--txt);color:var(--encre);padding:8px 8px 8px 16px;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;inset-block-start:auto}
 #toast:not(:popover-open){display:none}
 #toast button{font-weight:700;min-height:40px;padding:0 12px;text-decoration:underline;color:inherit}
@@ -97,6 +104,7 @@ label{display:block;font-weight:600;margin:16px 0 6px}
 <nav aria-label="Navigation">
 <button data-tab="films"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/></svg>Mes films</button>
 <button data-tab="chercher"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Chercher</button>
+<button data-tab="dramas"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="m8 3 4 4 4-4"/></svg>Dramas</button>
 <button data-tab="soir"><svg viewBox="0 0 24 24"><path d="M3 7h18v3.5a1.8 1.8 0 0 0 0 3.5V17H3v-3a1.8 1.8 0 0 0 0-3.5zM9 7v10"/></svg>Ce soir</button>
 <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>Bilan</button>
 </nav>
@@ -107,47 +115,50 @@ label{display:block;font-weight:600;margin:16px 0 6px}
 'use strict';
 const $=s=>document.querySelector(s), vue=$('#vue'), fiche=$('#fiche'), toastEl=$('#toast');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const CLE='cinematheque.v1', CLEAPI='cinematheque.cle';
-let films=[], cle='', stockage=true;
+const CLE='cinematheque.v1', CLEAPI={omdb:'cinematheque.cle',tmdb:'cinematheque.tmdb'};
+let films=[], cles={omdb:'',tmdb:''}, stockage=true;
 function sauver(){try{localStorage.setItem(CLE,JSON.stringify(films));return true}catch(e){toast("Enregistrement impossible sur cet appareil");return false}}
-function sauverCle(){try{localStorage.setItem(CLEAPI,cle)}catch(e){}}
-const S={tab:'films',liste:'todo',tri:'ajout',genre:'',type:'',q:'',res:null,msg:'',err:false,duree:0,note:0,gsoir:'',tire:null,dejaTires:[]};
+function sauverCle(){try{for(const k in CLEAPI)localStorage.setItem(CLEAPI[k],cles[k])}catch(e){}}
+const trouve=id=>id&&films.find(x=>x.id===id||x.tk===id);
+const S={tab:'films',liste:'todo',tri:'ajout',genre:'',type:'',q:'',res:null,msg:'',err:false,duree:0,note:0,gsoir:'',quoi:'',tire:null,dejaTires:[]};
+const D={pays:'KR',tri:'pop',fmt:'tv',prov:'',genre:'',res:[],page:0,pages:1,etat:'',err:false};
 
-const GENRES={Action:'Action',Adventure:'Aventure',Animation:'Animation',Biography:'Biographie',Comedy:'Comédie',Crime:'Policier',Documentary:'Documentaire',Drama:'Drame',Family:'Famille',Fantasy:'Fantastique','Film-Noir':'Film noir','Game-Show':'Jeu télévisé',History:'Histoire',Horror:'Horreur',Music:'Musique',Musical:'Comédie musicale',Mystery:'Mystère',News:'Actualités','Reality-TV':'Téléréalité',Romance:'Romance','Sci-Fi':'Science-fiction',Short:'Court métrage',Sport:'Sport','Talk-Show':'Talk-show',Thriller:'Thriller',War:'Guerre',Western:'Western'};
+const GENRES={Action:'Action',Adventure:'Aventure',Animation:'Animation',Biography:'Biographie',Comedy:'Comédie',Crime:'Policier',Documentary:'Documentaire',Drama:'Drame',Family:'Famille',Fantasy:'Fantastique','Film-Noir':'Film noir','Game-Show':'Jeu télévisé',History:'Histoire',Horror:'Horreur',Music:'Musique',Musical:'Comédie musicale',Mystery:'Mystère',News:'Actualités','Reality-TV':'Téléréalité',Romance:'Romance','Sci-Fi':'Science-fiction',Short:'Court métrage',Sport:'Sport','Talk-Show':'Talk-show',Thriller:'Thriller',War:'Guerre',Western:'Western',Soap:'Feuilleton'};
 const gfr=g=>GENRES[g]||g;
 const TYPES={movie:'Film',series:'Série',episode:'Épisode',game:'Jeu'};
 const nom=f=>f.fr||f.t;
 const duree=m=>!m?'':m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0'):'');
+const pub=f=>f.imdb||f.tm;
 const n1=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:1});
 const val=v=>v&&v!=='N/A'?v:'';
 function propre(f){ // sert aussi à valider une sauvegarde importée
-  if(!f||!/^tt\d{5,12}$/.test(f.id)||!f.t)return null;
+  if(!f||!/^(tt\d{5,12}|(tv|movie)\d{1,10})$/.test(f.id)||!f.t)return null;
   const s=(v,n=300)=>v==null?'':String(v).slice(0,n), num=v=>Number.isFinite(+v)&&v!==null&&v!==''?+v:null, url=v=>/^https:\/\//.test(v||'')?String(v):'';
-  return{id:f.id,t:s(f.t),fr:s(f.fr),y:s(f.y,12),type:TYPES[f.type]?f.type:'movie',min:num(f.min)||0,genres:Array.isArray(f.genres)?f.genres.map(g=>s(g,40)):[],real:s(f.real),acteurs:s(f.acteurs),pays:s(f.pays),prix:s(f.prix),plot:s(f.plot,4000),txt:s(f.txt,4000),wp:url(f.wp),img:url(f.img),imdb:num(f.imdb),rt:s(f.rt,8),meta:s(f.meta,8),st:f.st==='seen'?'seen':'todo',ma:f.ma>=1&&f.ma<=10?Math.round(f.ma):null,avis:s(f.avis,4000),ajout:num(f.ajout)||0,vu:num(f.vu)}
+  return{id:f.id,t:s(f.t),fr:s(f.fr),y:s(f.y,12),type:TYPES[f.type]?f.type:'movie',min:num(f.min)||0,genres:Array.isArray(f.genres)?f.genres.map(g=>s(g,40)):[],real:s(f.real),acteurs:s(f.acteurs),pays:s(f.pays),prix:s(f.prix),plot:s(f.plot,4000),txt:s(f.txt,4000),wp:url(f.wp),img:url(f.img),imdb:num(f.imdb),tk:/^(tv|movie)\d{1,10}$/.test(f.tk||'')?f.tk:'',tm:num(f.tm),eps:num(f.eps)||0,sais:num(f.sais)||0,etat:s(f.etat,60),rt:s(f.rt,8),meta:s(f.meta,8),st:f.st==='seen'?'seen':'todo',ma:f.ma>=1&&f.ma<=10?Math.round(f.ma):null,avis:s(f.avis,4000),ajout:num(f.ajout)||0,vu:num(f.vu)}
 }
 
-try{films=(JSON.parse(localStorage.getItem(CLE))||[]).map(propre).filter(Boolean);cle=localStorage.getItem(CLEAPI)||''}catch(e){stockage=false}
+try{films=(JSON.parse(localStorage.getItem(CLE))||[]).map(propre).filter(Boolean);for(const k in CLEAPI)cles[k]=localStorage.getItem(CLEAPI[k])||''}catch(e){stockage=false}
 
 /* ---------- OMDb ---------- */
 const memo=new Map();
-async function json(url,ms=12000){
+async function json(url,ms=12000,headers){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
-  try{const r=await fetch(url,{signal:c.signal});return await r.json()}finally{clearTimeout(t)}
+  try{const r=await fetch(url,{signal:c.signal,headers});return await r.json()}finally{clearTimeout(t)}
 }
-async function omdb(p,k=cle){
+async function omdb(p,k=cles.omdb){
   let d;
   try{d=await json('https://www.omdbapi.com/?'+new URLSearchParams({apikey:k,...p}))}
   catch(e){throw Error(navigator.onLine===false?"Tu es hors connexion. Tes films enregistrés restent consultables.":"OMDb ne répond pas. Réessaie dans un instant.")}
   if(d.Response==='False'){
     const m=d.Error||'';
-    if(/invalid api key|no api key/i.test(m))throw Error("Clé refusée. Vérifie-la dans les réglages, et pense au lien d'activation reçu par e-mail.");
+    if(/invalid api key|no api key/i.test(m))throw Error("Clé OMDb refusée. Vérifie-la dans les réglages, et pense au lien d'activation reçu par e-mail.");
     if(/limit/i.test(m))throw Error("Quota de recherches du jour atteint. Ça repart demain.");
     if(/too many/i.test(m))throw Error("Trop de résultats : précise un peu le titre.");
     const e=Error('Introuvable dans OMDb.');e.rien=true;throw e;
   }
   return d;
 }
-async function detail(id){
+async function ficheOmdb(id){
   if(memo.has(id))return memo.get(id);
   const d=await omdb({i:id,plot:'full'});
   const f=propre({id,t:d.Title,y:val(d.Year),type:d.Type,min:lireDuree(val(d.Runtime)),genres:val(d.Genre).split(', ').filter(Boolean),
@@ -156,6 +167,95 @@ async function detail(id){
   memo.set(id,f);return f;
 }
 function lireDuree(s){const h=/(\d+)\s*h/.exec(s||''),m=/(\d+)\s*(?:min|m\b)/.exec(s||'');return(h?h[1]*60:0)+(m?+m[1]:0)}
+
+/* ---------- TMDB ---------- */
+const ASIE=/[\u0E00-\u0E7F\u1100-\u11FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
+const GT={28:['Action'],12:['Adventure'],16:['Animation'],35:['Comedy'],80:['Crime'],99:['Documentary'],18:['Drama'],10751:['Family'],14:['Fantasy'],36:['History'],27:['Horror'],10402:['Music'],9648:['Mystery'],10749:['Romance'],878:['Sci-Fi'],53:['Thriller'],10752:['War'],37:['Western'],10759:['Action','Adventure'],10762:['Family'],10763:['News'],10764:['Reality-TV'],10765:['Sci-Fi','Fantasy'],10766:['Soap'],10767:['Talk-Show'],10768:['War']};
+const image=(p,t='w342')=>p?`https://image.tmdb.org/t/p/${t}${p}`:'';
+const jour=d=>d?new Date(d+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}):'';
+let paysFr;try{paysFr=new Intl.DisplayNames('fr',{type:'region'})}catch(e){}
+const paysNom=c=>{try{return paysFr.of(c)}catch(e){return c}};
+async function tmdb(chemin,p={},k=cles.tmdb){
+  const jeton=k.length>60,q=new URLSearchParams({language:'fr-FR',...p});if(!jeton)q.set('api_key',k);
+  let d;
+  try{d=await json(`https://api.themoviedb.org/3/${chemin}?${q}`,12000,jeton?{Authorization:'Bearer '+k}:undefined)}
+  catch(e){throw Error(navigator.onLine===false?"Tu es hors connexion. Tes films enregistrés restent consultables.":"TMDB ne répond pas. Réessaie dans un instant.")}
+  if(d.success===false||d.status_code&&d.status_message){
+    if([3,7,10,14].includes(d.status_code))throw Error("Clé TMDB refusée. Copie-la en entier depuis ton compte TMDB, puis vérifie-la dans les réglages.");
+    if(d.status_code===25)throw Error("Trop de demandes à la suite. Attends quelques secondes.");
+    const e=Error('Introuvable dans TMDB.');e.rien=true;throw e;
+  }
+  return d;
+}
+const ligneT=(x,forme)=>{const ty=x.media_type||forme;return{id:ty+x.id,t:x.original_title||x.original_name||x.title||x.name,fr:x.title||x.name,y:(x.release_date||x.first_air_date||'').slice(0,4),type:ty==='tv'?'series':'movie',img:image(x.poster_path),tm:x.vote_count?x.vote_average:null,votes:x.vote_count||0,g:x.genre_ids||[],role:x.character||''}};
+// Titres non traduits : TMDB rend le titre original (hangul, kanji…), on prend alors le titre international.
+async function lisible(l,chemin,p,lire){
+  if(!l.some(x=>ASIE.test(x.fr)))return l;
+  try{const en=new Map(lire(await tmdb(chemin,{...p,language:'en-US'})).map(x=>[x.id,x.fr]));l.forEach(x=>{if(ASIE.test(x.fr)&&en.get(x.id))x.fr=en.get(x.id)})}catch(e){}
+  return l;
+}
+const mt=new Map(), extras=new Map();
+async function ficheTmdb(id){
+  if(mt.has(id))return mt.get(id);
+  let ref=id;
+  if(/^tt/.test(id)){
+    const r=await tmdb('find/'+id,{external_source:'imdb_id'}),x=r.tv_results?.[0],y=r.movie_results?.[0];
+    if(!x&&!y)return null;ref=x?'tv'+x.id:'movie'+y.id;
+  }
+  const tv=ref.startsWith('tv'),ch=ref.replace(/^(tv|movie)/,'$1/');
+  const d=await tmdb(ch,{append_to_response:(tv?'aggregate_credits':'credits')+',external_ids,watch/providers'});
+  let titre=d.title||d.name||'',en=null;
+  if(!d.overview||ASIE.test(titre))try{en=await tmdb(ch,{language:'en-US'})}catch(e){}
+  if(ASIE.test(titre)&&en)titre=en.title||en.name||titre;
+  const cr=d.aggregate_credits||d.credits||{},cast=(cr.cast||[]).slice(0,30).map(c=>({id:c.id,nom:c.name,role:c.character||(c.roles||[]).map(x=>x.character).filter(Boolean).slice(0,2).join(', '),img:image(c.profile_path,'w185')}));
+  const real=[...new Set([...(cr.crew||[]).filter(c=>c.job==='Director'||c.jobs?.some(j=>j.job==='Director')).map(c=>c.name),...(d.created_by||[]).map(c=>c.name)])].slice(0,3);
+  const imdb=d.external_ids?.imdb_id||d.imdb_id||'';
+  const a=(d.first_air_date||d.release_date||'').slice(0,4),fini=/Ended|Canceled/.test(d.status||''),z=(d.last_air_date||'').slice(0,4);
+  const f=propre({id:/^tt\d{5,12}$/.test(id)?id:/^tt\d{5,12}$/.test(imdb)?imdb:ref,tk:ref,t:d.original_title||d.original_name||titre,fr:titre,type:tv?'series':'movie',
+    y:tv&&fini&&z&&z!==a?a+'–'+z:a,min:tv?(d.episode_run_time?.[0]||d.last_episode_to_air?.runtime):d.runtime,genres:[...new Set((d.genres||[]).flatMap(g=>GT[g.id]||[]))],
+    real:real.join(', '),acteurs:cast.slice(0,4).map(c=>c.nom).join(', '),pays:(d.origin_country?.length?d.origin_country:(d.production_countries||[]).map(c=>c.iso_3166_1)).map(paysNom).join(', '),
+    txt:d.overview,plot:d.overview?'':en?.overview,img:image(d.poster_path),tm:d.vote_count?d.vote_average:null,eps:d.number_of_episodes,sais:d.number_of_seasons,
+    etat:!tv?'':d.next_episode_to_air?.air_date?'prochain épisode le '+jour(d.next_episode_to_air.air_date):fini?'terminée':''});
+  extras.set(ref,{cast,prov:d['watch/providers']?.results?.FR||null});
+  mt.set(ref,f);mt.set(f.id,f);return f;
+}
+async function detail(id){
+  if(cles.tmdb){const f=await ficheTmdb(id);if(f)return f}
+  if(!/^tt/.test(id))throw Error('Ajoute ta clé TMDB dans les réglages pour ouvrir cette fiche.');
+  if(!cles.omdb)throw Error('Fiche introuvable.');
+  return ficheOmdb(id);
+}
+function fusion(f,o){
+  if(f===o)return;
+  if(!f.txt&&o.txt){f.txt=o.txt;f.wp=o.wp}
+  for(const k of['fr','y','min','real','acteurs','pays','prix','plot','img'])if(!f[k])f[k]=o[k];
+  for(const k of['tk','tm','eps','sais','imdb','rt','meta'])if(o[k])f[k]=o[k];
+  if(o.tk)f.etat=o.etat;
+  f.genres=[...new Set([...f.genres,...o.genres])];
+}
+
+/* ---------- Dramas ---------- */
+const HORS=[16,99,10762,10763,10764,10767];
+let tourD=0,plateformes={};
+async function charger(plus){
+  const moi=++tourD;if(!plus)Object.assign(D,{res:[],page:0,pages:1});
+  D.etat='Chargement…';D.err=false;if(S.tab==='dramas')dessiner();
+  const tv=D.fmt==='tv',date=tv?'first_air_date':'primary_release_date',j=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+  const p={with_origin_country:D.pays,page:D.page+1,include_adult:'false',sort_by:D.tri==='note'?'vote_average.desc':'popularity.desc',without_genres:HORS.join(','),[date+'.lte']:j(0)};
+  if(D.tri==='note')p['vote_count.gte']=['KR','JP'].includes(D.pays)?80:25;
+  if(D.tri==='new')p[date+'.gte']=j(-180);
+  if(D.genre)p.with_genres=D.genre;
+  if(D.prov){p.with_watch_providers=D.prov;p.watch_region='FR'}
+  const ch='discover/'+D.fmt,fmt=D.fmt,lire=d=>(d.results||[]).map(x=>ligneT(x,fmt));
+  try{
+    if(!plateformes[fmt])tmdb('watch/providers/'+fmt,{watch_region:'FR'}).then(d=>{plateformes[fmt]=(d.results||[]).sort((a,b)=>(a.display_priorities?.FR??a.display_priority)-(b.display_priorities?.FR??b.display_priority)).slice(0,40).map(x=>[String(x.provider_id),x.provider_name]);if(S.tab==='dramas')dessiner()}).catch(()=>{});
+    const d=await tmdb(ch,p),l=await lisible(lire(d).filter(x=>!x.g.some(g=>HORS.includes(g))),ch,p,lire);
+    if(moi!==tourD)return;
+    const vus=new Set(D.res.map(x=>x.id));D.res.push(...l.filter(x=>!vus.has(x.id)));D.page=d.page||D.page+1;D.pages=d.total_pages||1;
+    D.etat=D.res.length||D.page<D.pages?'':'Rien avec ces critères. Essaie une autre plateforme ou un autre genre.';
+  }catch(e){if(moi!==tourD)return;D.etat=e.message;D.err=true}
+  if(S.tab==='dramas')dessiner();
+}
 
 /* ---------- Wikidata / Wikipédia : le français ---------- */
 const WD='https://www.wikidata.org/w/api.php?format=json&origin=*&';
@@ -181,6 +281,13 @@ async function francais(f){
 let tour=0;
 async function chercher(q){
   const moi=++tour;S.q=q;S.res=null;S.err=false;S.msg='Recherche en cours…';if(S.tab==='chercher')dessiner();
+  if(cles.tmdb){
+    const ch='search/'+({movie:'movie',series:'tv'}[S.type]||'multi'),fo=S.type==='series'?'tv':'movie',p={query:q,include_adult:'false'};
+    const lire=d=>(d.results||[]).map(x=>x.media_type==='person'?{pers:x.id,id:'person'+x.id,fr:x.name,img:image(x.profile_path,'w185'),sous:(x.known_for||[]).map(k=>k.title||k.name).filter(t=>t&&!ASIE.test(t)).slice(0,2).join(', ')}:ligneT(x,fo));
+    try{const l=await lisible(lire(await tmdb(ch,p)),ch,p,lire);if(moi!==tour)return;S.res=l;S.msg=l.length?'':`Rien trouvé pour « ${q} ». Vérifie l'orthographe, ou essaie moins de mots.`}
+    catch(e){if(moi!==tour)return;S.msg=e.message;S.err=true}
+    if(S.tab==='chercher')dessiner();return;
+  }
   const p={s:q};if(S.type)p.type=S.type;
   const[a,b]=await Promise.allSettled([omdb(p),wiki('haswbstatement:P345 '+q.replace(/[:"~*?]/g,' '),8)]);
   if(moi!==tour)return;
@@ -189,7 +296,7 @@ async function chercher(q){
   const carte=new Map(o.map(x=>[x.id,x])),w=b.status==='fulfilled'?b.value:[];
   const tete=(await Promise.all(w.map(async x=>{
     let r=carte.get(x.id);
-    if(!r)try{r={...await detail(x.id)}}catch(e){return null}
+    if(!r)try{r={...await ficheOmdb(x.id)}}catch(e){return null}
     if(S.type&&r.type!==S.type||r.type==='episode'||r.type==='game')return null;
     if(x.fr&&x.fr!==r.t)r.fr=x.fr;return r}))).filter(Boolean);
   if(moi!==tour)return;
@@ -201,104 +308,146 @@ async function chercher(q){
 /* ---------- Affichage ---------- */
 const aff=f=>`<div class="aff"><span>${esc(nom(f))}</span>${/^https:/.test(f.img||'')?`<img src="${esc(f.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}</div>`;
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
-const T={films:'Mes films',chercher:'Chercher',soir:'On regarde quoi ?',stats:'Mon bilan'};
+const T={films:'Mes films',chercher:'Chercher',dramas:'Dramas',soir:'On regarde quoi ?',stats:'Mon bilan'};
 function dessiner(){
   $('#titre').textContent=T[S.tab];
   document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===S.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   vue.innerHTML=V[S.tab]();
+  if(S.tab==='dramas'&&cles.tmdb&&!D.page&&!D.etat)charger();
 }
 const puces=(nomA,choix,v)=>`<div class="wrap">${choix.map(([k,l])=>`<button class="puce" data-a="${nomA}" data-v="${esc(k)}" aria-pressed="${String(k)===String(v)}">${esc(l)}</button>`).join('')}</div>`;
 const genresDe=l=>[...new Set(l.flatMap(f=>f.genres))].sort((a,b)=>gfr(a).localeCompare(gfr(b),'fr'));
-const formCle=()=>`<form data-f="cle"><p>Pour chercher des films, il te faut une clé OMDb gratuite.</p>
-<p class="doux" style="margin:8px 0">Demande-la sur <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com</a> (choisis « FREE »), puis ouvre le lien d'activation reçu par e-mail. Elle reste sur cet appareil.</p>
-<label for="k">Ta clé</label><div class="ligne"><input class="champ" id="k" name="k" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(cle)}"><button class="btn">Valider</button></div><p class="msg" id="mcle" role="status"></p></form>`;
+let nk=0;
+const formCle=k=>{const i='k'+(++nk);return`<form data-f="cle" data-k="${k}">${k==='tmdb'?`<p>TMDB apporte les fiches en français, le casting complet, les plateformes et l'onglet Dramas.</p>
+<p class="doux" style="margin:8px 0">Crée un compte gratuit, puis demande une clé sur <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. La « clé d'API » et le « jeton d'accès en lecture » marchent tous les deux.</p>`:`<p>OMDb ajoute les notes IMDb, Rotten Tomatoes et Metacritic.</p>
+<p class="doux" style="margin:8px 0">Demande une clé gratuite sur <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener">omdbapi.com</a> (choisis « FREE »), puis ouvre le lien d'activation reçu par e-mail.</p>`}
+<label for="${i}">Clé ${k.toUpperCase()}</label><div class="ligne"><input class="champ" id="${i}" name="k" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(cles[k])}"><button class="btn">Valider</button></div><p class="msg" role="status">${cles[k]?'Clé enregistrée sur cet appareil.':'Elle restera sur cet appareil.'}</p></form>`};
+const options=(l,v)=>l.map(([k,t])=>`<option value="${esc(k)}"${String(k)===String(v)?' selected':''}>${esc(t)}</option>`).join('');
 const V={
 films(){
   const n=s=>films.filter(f=>f.st===s).length, base=films.filter(f=>f.st===S.liste), gs=genresDe(base);
   if(S.genre&&!gs.includes(S.genre))S.genre='';
-  const l=base.filter(f=>!S.genre||f.genres.includes(S.genre)).sort({ajout:(a,b)=>(S.liste==='seen'?(b.vu||0)-(a.vu||0):0)||b.ajout-a.ajout,titre:(a,b)=>nom(a).localeCompare(nom(b),'fr'),note:(a,b)=>S.liste==='seen'?(b.ma||0)-(a.ma||0):(b.imdb||0)-(a.imdb||0),duree:(a,b)=>(a.min||9999)-(b.min||9999)}[S.tri]);
+  const l=base.filter(f=>!S.genre||f.genres.includes(S.genre)).sort({ajout:(a,b)=>(S.liste==='seen'?(b.vu||0)-(a.vu||0):0)||b.ajout-a.ajout,titre:(a,b)=>nom(a).localeCompare(nom(b),'fr'),note:(a,b)=>S.liste==='seen'?(b.ma||0)-(a.ma||0):(pub(b)||0)-(pub(a)||0),duree:(a,b)=>(a.min||9999)-(b.min||9999)}[S.tri]);
   const opt=(v,t,c)=>`<option value="${esc(v)}"${v===c?' selected':''}>${esc(t)}</option>`;
   return`${stockage?'':'<p class="msg err">Ce navigateur bloque l\'enregistrement : tes listes ne seront pas gardées.</p>'}<div class="seg"><button data-a="liste" data-v="todo" aria-pressed="${S.liste==='todo'}">À voir (${n('todo')})</button><button data-a="liste" data-v="seen" aria-pressed="${S.liste==='seen'}">Vus (${n('seen')})</button></div>`+
-  (base.length?`<div class="outils"><select class="champ" data-c="tri" aria-label="Trier">${opt('ajout',S.liste==='seen'?'Vus récemment':'Ajouts récents',S.tri)}${opt('titre','Par titre',S.tri)}${opt('note',S.liste==='seen'?'Mes notes':'Note IMDb',S.tri)}${opt('duree','Plus courts',S.tri)}</select><select class="champ" data-c="genre" aria-label="Genre">${opt('','Tous genres',S.genre)}${gs.map(g=>opt(g,gfr(g),S.genre)).join('')}</select></div>
+  (base.length?`<div class="outils"><select class="champ" data-c="tri" aria-label="Trier">${opt('ajout',S.liste==='seen'?'Vus récemment':'Ajouts récents',S.tri)}${opt('titre','Par titre',S.tri)}${opt('note',S.liste==='seen'?'Mes notes':'Mieux notés',S.tri)}${opt('duree','Plus courts',S.tri)}</select><select class="champ" data-c="genre" aria-label="Genre">${opt('','Tous genres',S.genre)}${gs.map(g=>opt(g,gfr(g),S.genre)).join('')}</select></div>
   <div class="grille">${l.map(f=>`<button class="carte" data-a="ouvrir" data-id="${f.id}">${aff(f)}<b>${esc(nom(f))}</b><small>${esc([f.y,S.liste==='seen'?(f.ma?'ma note '+f.ma:'à noter'):duree(f.min)].filter(Boolean).join(', '))}</small></button>`).join('')}</div>`
   :`<div class="vide"><h3>${S.liste==='todo'?'Rien à voir pour le moment':'Aucun film vu'}</h3><p>${S.liste==='todo'?'Ajoute les films qui te tentent, puis laisse le tirage choisir pour toi.':'Quand tu as vu un film, ouvre sa fiche et marque-le « Vu » pour le noter.'}</p><button class="btn" data-tab="chercher">Chercher un film</button></div>`)
 },
 chercher(){
-  if(!cle)return formCle();
-  return`<form data-f="chercher" role="search"><div class="ligne"><input class="champ" name="q" type="search" enterkeyhint="search" placeholder="Titre français ou original" aria-label="Titre" value="${esc(S.q)}" autocomplete="off"><button class="btn">OK</button></div></form>
+  if(!cles.tmdb&&!cles.omdb)return formCle('tmdb')+'<p class="doux">Tu as seulement une clé OMDb ? Saisis-la dans les réglages, en haut à droite.</p>';
+  return`<form data-f="chercher" role="search"><div class="ligne"><input class="champ" name="q" type="search" enterkeyhint="search" placeholder="${cles.tmdb?'Film, série, drama ou acteur':'Titre français ou original'}" aria-label="Titre" value="${esc(S.q)}" autocomplete="off"><button class="btn">OK</button></div></form>
   <div style="margin-top:10px">${puces('type',[['','Tout'],['movie','Films'],['series','Séries']],S.type)}</div>
   ${S.msg?`<p class="msg ${S.err?'err':''}" role="status">${esc(S.msg)}</p>`:''}
-  <ul class="res">${(S.res||[]).map(f=>{const m=films.find(x=>x.id===f.id);return`<li><button class="ouvre" data-a="ouvrir" data-id="${f.id}">${aff(f)}<span class="t"><b>${esc(nom(f))}</b><span class="doux">${esc([f.fr&&f.fr!==f.t?f.t:'',TYPES[f.type],f.y].filter(Boolean).join(', '))}</span></span></button>${m?`<span class="doux">${m.st==='seen'?'Vu':'À voir'}</span>`:`<button class="rond" data-a="plus" data-id="${f.id}" aria-label="Ajouter ${esc(nom(f))} à voir"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`}</li>`}).join('')}</ul>`
+  <ul class="res">${(S.res||[]).map(f=>{if(f.pers)return`<li><button class="ouvre" data-a="personne" data-id="${f.pers}">${aff(f)}<span class="t"><b>${esc(f.fr)}</b><span class="doux">${esc(['Acteur ou équipe',f.sous].filter(Boolean).join(', '))}</span></span></button></li>`;const m=trouve(f.id);return`<li><button class="ouvre" data-a="ouvrir" data-id="${f.id}">${aff(f)}<span class="t"><b>${esc(nom(f))}</b><span class="doux">${esc([f.fr&&f.fr!==f.t?f.t:'',TYPES[f.type],f.y].filter(Boolean).join(', '))}</span></span></button>${m?`<span class="doux">${m.st==='seen'?'Vu':'À voir'}</span>`:`<button class="rond" data-a="plus" data-id="${f.id}" aria-label="Ajouter ${esc(nom(f))} à voir"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>`}</li>`}).join('')}</ul>`
+},
+dramas(){
+  if(!cles.tmdb)return formCle('tmdb');
+  const g=D.fmt==='tv'?[[35,'Comédie'],[80,'Policier'],[9648,'Mystère'],[10759,'Action et aventure'],[10765,'Fantastique et SF'],[10751,'Famille'],[10768,'Guerre et politique']]:[[10749,'Romance'],[35,'Comédie'],[28,'Action'],[53,'Thriller'],[80,'Policier'],[27,'Horreur'],[18,'Drame'],[14,'Fantastique'],[878,'Science-fiction'],[36,'Histoire']];
+  return`<div class="seg"><button data-a="dfmt" data-v="tv" aria-pressed="${D.fmt==='tv'}">Séries</button><button data-a="dfmt" data-v="movie" aria-pressed="${D.fmt==='movie'}">Films</button></div>
+  ${puces('dpays',[['KR','Corée'],['JP','Japon'],['CN','Chine'],['TW','Taïwan'],['TH','Thaïlande'],['HK','Hong Kong']],D.pays)}
+  <div class="outils" style="margin-top:12px"><select class="champ" data-d="tri" aria-label="Classement">${options([['pop','Populaires'],['note','Mieux notés'],['new','Nouveautés']],D.tri)}</select><select class="champ" data-d="genre" aria-label="Genre">${options([['','Tous genres'],...g],D.genre)}</select></div>
+  <select class="champ" data-d="prov" aria-label="Plateforme en France" style="margin:-6px 0 16px">${options([['','Toutes les plateformes'],...(plateformes[D.fmt]||(D.prov?[[D.prov,'…']]:[]))],D.prov)}</select>
+  <div class="grille">${D.res.map(f=>{const m=trouve(f.id);return`<button class="carte" data-a="ouvrir" data-id="${f.id}">${aff(f)}<b>${esc(f.fr)}</b><small>${esc([f.y,m?(m.st==='seen'?'vu':'à voir'):f.tm?'note '+n1(f.tm):''].filter(Boolean).join(', '))}</small></button>`}).join('')}</div>
+  ${D.etat?`<p class="msg ${D.err?'err':''}" role="status">${esc(D.etat)}</p>`:''}${D.err?'<button class="btn sec" data-a="dplus">Réessayer</button>':!D.etat&&D.page<D.pages?'<button class="btn sec" style="width:100%;margin-top:20px" data-a="dplus">Voir plus</button>':''}`
 },
 soir(){
   const t=films.filter(f=>f.st==='todo');
   if(!t.length)return`<div class="vide"><h3>Le chapeau est vide</h3><p>Ajoute quelques films à voir, et le tirage choisira dedans.</p><button class="btn" data-tab="chercher">Chercher un film</button></div>`;
   const gs=genresDe(t);if(S.gsoir&&!gs.includes(S.gsoir))S.gsoir='';
   const c=candidats(),f=c.find(x=>x.id===S.tire),b=f&&(f.txt||f.plot);
-  return`<div class="bloc"><p>Temps devant toi</p>${puces('duree',[[0,'Peu importe'],[60,'1 h'],[95,'1 h 35'],[125,'2 h 05'],[155,'2 h 35']],S.duree)}</div>
-  <div class="bloc"><p>Note IMDb minimum</p>${puces('note',[[0,'Toutes'],[6,'6'],[7,'7'],[7.5,'7,5'],[8,'8']],S.note)}</div>
+  return`${t.some(x=>x.type==='series')?`<div class="bloc"><p>Format</p>${puces('quoi',[['','Tout'],['movie','Films'],['series','Séries']],S.quoi)}</div>`:''}<div class="bloc"><p>Temps devant toi</p>${puces('duree',[[0,'Peu importe'],[60,'1 h'],[95,'1 h 35'],[125,'2 h 05'],[155,'2 h 35']],S.duree)}</div>
+  <div class="bloc"><p>Note du public minimum</p>${puces('note',[[0,'Toutes'],[6,'6'],[7,'7'],[7.5,'7,5'],[8,'8']],S.note)}</div>
   <div class="bloc"><p>Envie de</p><select class="champ" data-c="gsoir" aria-label="Genre"><option value="">N'importe quel genre</option>${gs.map(g=>`<option value="${esc(g)}"${g===S.gsoir?' selected':''}>${esc(gfr(g))}</option>`).join('')}</select></div>
   <button class="btn" style="width:100%" data-a="tirer" ${c.length?'':'disabled'}>${f?'Tirer un autre film':'Tirer un film au sort'}</button>
   <p class="doux" style="text-align:center;margin-top:8px">${c.length?c.length+(c.length>1?' titres possibles':' titre possible'):'Aucun titre ne correspond. Élargis la durée, la note ou le genre.'}</p>
-  <div id="tirage">${f?`<div class="ticket"><div class="g">${aff(f)}</div><div class="d"><h3>${esc(nom(f))}</h3><p>${esc([f.y,duree(f.min),f.imdb?'IMDb '+n1(f.imdb):''].filter(Boolean).join(', '))}</p><p>${esc(f.genres.map(gfr).join(', '))}</p><p class="court">${esc(b)}</p></div></div>
+  <div id="tirage">${f?`<div class="ticket"><div class="g">${aff(f)}</div><div class="d"><h3>${esc(nom(f))}</h3><p>${esc([f.y,f.min?duree(f.min)+(f.type==='series'?' par épisode':''):'',pub(f)?(f.imdb?'IMDb ':'TMDB ')+n1(pub(f)):''].filter(Boolean).join(', '))}</p><p>${esc(f.genres.map(gfr).join(', '))}</p><p class="court">${esc(b)}</p></div></div>
   <div class="actions"><button class="btn sec" data-a="ouvrir" data-id="${f.id}">Voir la fiche</button><button class="btn sec" data-a="vu" data-id="${f.id}">On l'a vu</button></div>`:''}</div>`
 },
 stats(){
   const v=films.filter(f=>f.st==='seen');
   if(!v.length)return`<div class="vide"><h3>Pas encore de bilan</h3><p>Marque des films comme vus et donne-leur une note : tes chiffres apparaîtront ici.</p></div>`;
-  const moy=l=>l.reduce((a,b)=>a+b,0)/l.length, m=v.filter(f=>f.ma), c=m.filter(f=>f.imdb), fl=v.filter(f=>f.type==='movie'), min=fl.reduce((a,f)=>a+f.min,0);
+  const moy=l=>l.reduce((a,b)=>a+b,0)/l.length, m=v.filter(f=>f.ma), c=m.filter(pub), fl=v.filter(f=>f.type==='movie'), min=fl.reduce((a,f)=>a+f.min,0);
   const top=(k,n)=>{const o={};v.forEach(f=>k(f).forEach(x=>o[x]=(o[x]||0)+1));return Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n)};
   const bar=l=>l.map(([k,n])=>`<div class="barre"><span>${esc(k)}</span><i style="width:${n/l.reduce((a,x)=>Math.max(a,x[1]),0)*100}%"></i><span>${n}</span></div>`).join('');
   const dec=top(f=>/^\d{4}/.test(f.y)?['Années '+f.y.slice(0,3)+'0']:[],20).sort((a,b)=>a[0].localeCompare(b[0]));
-  const ec=c.map(f=>[f,f.ma-f.imdb]).filter(x=>Math.abs(x[1])>=1).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,5);
-  const re=top(f=>f.real?f.real.split(', '):[],5).filter(x=>x[1]>1), d=c.length?moy(c.map(f=>f.ma-f.imdb)):0;
-  return`<div class="chif"><div><b>${v.length}</b>${v.length>1?'titres vus':'titre vu'}</div><div><b>${min<60?min+' min':Math.round(min/60)+' h'}</b>devant des films</div><div><b>${m.length?n1(moy(m.map(f=>f.ma))):'–'}</b>ma note moyenne</div><div><b>${c.length?n1(moy(c.map(f=>f.imdb))):'–'}</b>IMDb, mêmes titres</div></div>
-  ${c.length?`<p style="margin-top:18px">${Math.abs(d)<.25?'Tu notes à peu près comme le public d\'IMDb.':`Tu es en moyenne ${n1(Math.abs(d))} point plus ${d<0?'sévère':'généreux'} que le public d'IMDb.`}</p>`:''}
-  <h2>Genres</h2>${bar(top(f=>f.genres.map(gfr),7))}<h2>Époques</h2>${bar(dec)}
-  ${ec.length?`<h2>Mes plus grands écarts avec IMDb</h2>${ec.map(([f])=>`<button class="ecart" data-a="ouvrir" data-id="${f.id}"><span>${esc(nom(f))}</span><span>moi ${f.ma}, IMDb ${n1(f.imdb)}</span></button>`).join('')}`:''}
+  const ec=c.map(f=>[f,f.ma-pub(f)]).filter(x=>Math.abs(x[1])>=1).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,5);
+  const pa=top(f=>f.pays?f.pays.split(', ').slice(0,1).map(x=>({'South Korea':'Corée du Sud',Japan:'Japon',China:'Chine',Taiwan:'Taïwan',Thailand:'Thaïlande','United States':'États-Unis','United Kingdom':'Royaume-Uni',Italy:'Italie',Spain:'Espagne',Germany:'Allemagne'}[x]||x)):[],6);
+  const re=top(f=>f.real?f.real.split(', '):[],5).filter(x=>x[1]>1), d=c.length?moy(c.map(f=>f.ma-pub(f))):0;
+  return`<div class="chif"><div><b>${v.length}</b>${v.length>1?'titres vus':'titre vu'}</div><div><b>${min<60?min+' min':Math.round(min/60)+' h'}</b>devant des films</div><div><b>${m.length?n1(moy(m.map(f=>f.ma))):'–'}</b>ma note moyenne</div><div><b>${c.length?n1(moy(c.map(pub))):'–'}</b>le public, mêmes titres</div></div>
+  ${c.length?`<p style="margin-top:18px">${Math.abs(d)<.25?'Tu notes à peu près comme le public.':`Tu es en moyenne ${n1(Math.abs(d))} point plus ${d<0?'sévère':'généreux'} que le public.`}</p>`:''}
+  <h2>Genres</h2>${bar(top(f=>f.genres.map(gfr),7))}${pa.length?`<h2>Pays</h2>${bar(pa)}`:''}<h2>Époques</h2>${bar(dec)}
+  ${ec.length?`<h2>Mes plus grands écarts avec le public</h2>${ec.map(([f])=>`<button class="ecart" data-a="ouvrir" data-id="${f.id}"><span>${esc(nom(f))}</span><span>moi ${f.ma}, public ${n1(pub(f))}</span></button>`).join('')}`:''}
   ${re.length?`<h2>Réalisateurs les plus vus</h2>${bar(re)}`:''}
-  ${fl.length<v.length?'<p class="doux" style="margin-top:20px">Les séries ne comptent pas dans les heures : OMDb ne donne que la durée d\'un épisode.</p>':''}`
+  ${fl.length<v.length?'<p class="doux" style="margin-top:20px">Les séries ne comptent pas dans les heures : seule la durée d\'un épisode est connue.</p>':''}`
 }};
-function candidats(){return films.filter(f=>f.st==='todo'&&(!S.duree||f.min&&f.min<=S.duree)&&(!S.note||f.imdb>=S.note)&&(!S.gsoir||f.genres.includes(S.gsoir)))}
+function candidats(){return films.filter(f=>f.st==='todo'&&(!S.duree||f.min&&f.min<=S.duree)&&(!S.note||pub(f)>=S.note)&&(!S.quoi||f.type===S.quoi)&&(!S.gsoir||f.genres.includes(S.gsoir)))}
 
 /* ---------- Fiche ---------- */
-let F=null;
+let F=null,pile=[],jeton=0;
+const barreHaut=()=>`<div class="ligne">${pile.length>1?'<button class="btn sec" data-a="retour">Retour</button>':''}<button class="btn sec" data-a="fermer">Fermer</button></div>`;
+const tete=f=>`${aff(f)}<div><h2>${esc(nom(f))}</h2>${f.fr&&f.fr!==f.t?`<p class="doux">${esc(f.t)}</p>`:''}<p>${esc([TYPES[f.type],f.y,f.min?duree(f.min)+(f.type==='series'?' par épisode':''):''].filter(Boolean).join(', '))}</p>${f.eps?`<p>${f.eps} épisode${f.eps>1?'s':''}${f.sais>1?', '+f.sais+' saisons':''}${f.etat?', '+esc(f.etat):''}</p>`:''}<p class="doux">${esc(f.genres.map(gfr).join(', '))}</p></div>`;
+function prov(x){
+  if(!x)return'';const p=x.prov,noms=new Map();
+  if(p)for(const[k,l]of[['flatrate','abonnement'],['free','gratuit'],['ads','avec pub'],['rent','location'],['buy','achat']])(p[k]||[]).forEach(o=>{if(!noms.has(o.provider_id))noms.set(o.provider_id,[o,l])});
+  const l=[...noms.values()].slice(0,10);
+  return`<h3>Où le voir en France</h3>${l.length?`<ul class="prov">${l.map(([o,t])=>`<li>${o.logo_path?`<img src="${esc(image(o.logo_path,'w92'))}" alt="">`:''}<span>${esc(o.provider_name)} <span class="doux">${t}</span></span></li>`).join('')}</ul><p class="doux">Données <a href="${esc(/^https:/.test(p.link||'')?p.link:'https://www.justwatch.com/fr')}" target="_blank" rel="noopener">JustWatch</a></p>`:'<p class="doux">Aucune plateforme connue pour le moment.</p>'}`;
+}
+function infos(f){
+  const x=extras.get(f.tk),c=x?.cast||[];
+  return`<div class="notes">${[[f.imdb&&n1(f.imdb),'IMDb'],[f.tm&&n1(f.tm),'TMDB'],[f.rt,'Rotten Tomatoes'],[f.meta,'Metacritic']].filter(z=>z[0]).map(([a,b])=>`<div><b>${esc(a)}</b><span class="doux">${b}</span></div>`).join('')}</div>
+  ${f.txt?`<p>${esc(f.txt)}</p><p class="doux" style="margin-top:4px">Texte : ${f.wp?`<a href="${esc(f.wp)}" target="_blank" rel="noopener">Wikipédia</a>, CC BY-SA`:'TMDB'}</p>`:''}
+  ${f.plot?`<details ${f.txt?'':'open'}><summary>Résumé en anglais (peut dévoiler l'intrigue)</summary><p lang="en">${esc(f.plot)}</p><p style="margin-top:8px"><a target="_blank" rel="noopener" href="https://translate.google.com/?sl=en&tl=fr&op=translate&text=${encodeURIComponent(f.plot.slice(0,1500))}">Traduire en français</a></p></details>`:''}
+  ${c.length?`<h3>Casting</h3><div class="dist">${c.map(a=>`<button data-a="personne" data-id="${a.id}">${aff({t:a.nom,img:a.img})}<b>${esc(a.nom)}</b><span class="doux">${esc(a.role)}</span></button>`).join('')}</div>`:''}
+  ${prov(x)}
+  <dl>${[['De',f.real],['Avec',c.length?'':f.acteurs],['Pays',f.pays],['Prix',f.prix]].filter(z=>z[1]).map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
+}
 function dessinerFiche(){
-  const f=F,m=films.find(x=>x.id===f.id);
-  fiche.innerHTML=`<div class="df"><button class="btn sec" data-a="fermer">Fermer</button>
-  <div class="haut">${aff(f)}<div><h2>${esc(nom(f))}</h2>${f.fr&&f.fr!==f.t?`<p class="doux">${esc(f.t)}</p>`:''}<p>${esc([TYPES[f.type],f.y,f.min?duree(f.min)+(f.type==='series'?' par épisode':''):''].filter(Boolean).join(', '))}</p><p class="doux">${esc(f.genres.map(gfr).join(', '))}</p></div></div>
+  const f=F,m=trouve(f.id);
+  fiche.innerHTML=`<div class="df">${barreHaut()}
+  <div class="haut" id="tete">${tete(f)}</div>
   <div class="actions"><button class="btn ${m?.st==='todo'?'':'sec'}" data-a="statut" data-v="todo" aria-pressed="${m?.st==='todo'}">À voir</button><button class="btn ${m?.st==='seen'?'':'sec'}" data-a="statut" data-v="seen" aria-pressed="${m?.st==='seen'}">Vu</button></div>
   ${m?.st==='seen'?`<label id="ln">Ma note</label><div class="dix" role="group" aria-labelledby="ln">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-a="noter" data-v="${n}" aria-pressed="${m.ma===n}">${n}</button>`).join('')}</div>`:''}
   ${m?`<label for="avis">Mon commentaire</label><textarea class="champ" id="avis" rows="3" maxlength="4000" placeholder="${m.st==='seen'?'Ce que tu en as pensé':'Qui te l\'a conseillé, où le voir…'}">${esc(m.avis)}</textarea>`:''}
-  <div class="notes">${f.imdb?`<div><b>${n1(f.imdb)}</b><span class="doux">IMDb</span></div>`:''}${f.rt?`<div><b>${esc(f.rt)}</b><span class="doux">Rotten Tomatoes</span></div>`:''}${f.meta?`<div><b>${esc(f.meta)}</b><span class="doux">Metacritic</span></div>`:''}</div>
-  <div id="fr">${blocFr(f)}</div>
-  ${f.plot?`<details ${f.txt?'':'open'}><summary>Résumé complet en anglais (peut dévoiler l'intrigue)</summary><p lang="en">${esc(f.plot)}</p><p style="margin-top:8px"><a target="_blank" rel="noopener" href="https://translate.google.com/?sl=en&tl=fr&op=translate&text=${encodeURIComponent(f.plot.slice(0,1500))}">Traduire en français</a></p></details>`:''}
-  <dl>${[['De',f.real],['Avec',f.acteurs],['Pays',f.pays],['Prix',f.prix]].filter(x=>x[1]).map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
+  <div id="infos">${infos(f)}</div>
   ${m?`<button class="btn sec" data-a="retirer">Retirer de mes listes</button>`:''}</div>`;
 }
-const blocFr=f=>f.txt?`<p>${esc(f.txt)}</p>${f.wp?`<p class="doux" style="margin-top:4px">Texte : <a href="${esc(f.wp)}" target="_blank" rel="noopener">Wikipédia</a>, CC BY-SA</p>`:''}`:'';
-async function ouvrir(id){
-  let f=films.find(x=>x.id===id);
-  const jeton=ouvrir.n=(ouvrir.n||0)+1;
+function ouvrir(id){pile.push(['f',id]);montrer()}
+async function montrer(){
+  const moi=++jeton,[k,id]=pile.at(-1);let f=k==='f'&&trouve(id);
   if(!f){
-    F=null;fiche.innerHTML='<div class="df"><button class="btn sec" data-a="fermer">Fermer</button><p class="msg">Chargement de la fiche…</p></div>';
+    F=null;fiche.innerHTML=`<div class="df">${barreHaut()}<p class="msg" role="status">Chargement…</p></div>`;
     if(!fiche.open)fiche.showModal();
-    try{f=await detail(id)}catch(e){if(jeton===ouvrir.n)fiche.querySelector('.msg').textContent=e.message;return}
-    if(jeton!==ouvrir.n)return;
+    try{if(k==='p'){const h=await personne(id);if(moi===jeton){fiche.innerHTML=h;fiche.scrollTop=0}return}
+      f=await detail(id)}catch(e){if(moi===jeton){const z=fiche.querySelector('.msg');z.className='msg err';z.textContent=e.message}return}
+    if(moi!==jeton)return;
+    f=trouve(f.id)||trouve(f.tk)||f;
     const r=S.res?.find(x=>x.id===id);if(r?.fr&&!f.fr)f.fr=r.fr;
   }
-  F=f;dessinerFiche();if(!fiche.open)fiche.showModal();fiche.scrollTop=0;
-  if(!f.txt)completer(f);
+  F=f;dessinerFiche();if(!fiche.open)fiche.showModal();fiche.scrollTop=0;completer(f);
+}
+async function personne(id){
+  const p={append_to_response:'combined_credits'},ch='person/'+id,d=await tmdb(ch,p),vus=new Set();
+  const lire=x=>(x.combined_credits?.cast||[]).map(c=>ligneT(c));
+  let l=lire(d).filter(x=>!x.g.some(g=>[10763,10764,10767].includes(g))&&!/^(self|soi-même|lui-même|elle-même)/i.test(x.role)&&!vus.has(x.id)&&vus.add(x.id)).sort((a,b)=>b.votes-a.votes).slice(0,60);
+  l=await lisible(l,ch,p,lire);
+  let n=d.name;if(ASIE.test(n))n=(d.also_known_as||[]).find(x=>/^[A-Za-z' .-]+$/.test(x))||n;
+  return`<div class="df">${barreHaut()}<div class="haut">${aff({t:n,img:image(d.profile_path)})}<div><h2>${esc(n)}</h2>${d.birthday?`<p>${d.gender===1?'Née':'Né'} le ${jour(d.birthday)}</p>`:''}${d.deathday?`<p>${d.gender===1?'Morte':'Mort'} le ${jour(d.deathday)}</p>`:''}${d.place_of_birth?`<p class="doux">${esc(d.place_of_birth)}</p>`:''}</div></div>
+  ${d.biography?`<details><summary>Biographie</summary><p>${esc(d.biography)}</p></details>`:''}
+  <h3>Films et séries</h3>${l.length?`<div class="grille">${l.map(f=>`<button class="carte" data-a="ouvrir" data-id="${f.id}">${aff(f)}<b>${esc(f.fr)}</b><small>${esc([f.y,f.role].filter(Boolean).join(', '))}</small></button>`).join('')}</div>`:'<p class="doux">Aucun rôle connu.</p>'}</div>`;
 }
 async function completer(f){
-  try{if(!await francais(f))return}catch(e){return}
-  const m=films.find(x=>x.id===f.id);
-  if(m){if(m!==f){m.fr=m.fr||f.fr;m.txt=f.txt;m.wp=f.wp}sauver()}
-  if(F?.id===f.id&&fiche.open){$('#fr').innerHTML=blocFr(f);fiche.querySelector('h2').textContent=nom(f)}
-  if(S.tab==='films'||S.tab==='soir')dessiner();
+  const avant=JSON.stringify(f),x0=extras.has(f.tk);
+  if(cles.tmdb&&!x0)try{const o=await ficheTmdb(f.tk||f.id);if(o)fusion(f,o)}catch(e){}
+  if(cles.omdb&&/^tt/.test(f.id))try{fusion(f,await ficheOmdb(f.id))}catch(e){}
+  if(!f.txt&&/^tt/.test(f.id))try{await francais(f)}catch(e){}
+  if(avant===JSON.stringify(f)&&x0===extras.has(f.tk))return;
+  if(trouve(f.id)===f)sauver();
+  if(F===f&&fiche.open){$('#infos').innerHTML=infos(f);$('#tete').innerHTML=tete(f)}
+  if(!fiche.open&&(S.tab==='films'||S.tab==='soir'))dessiner();
 }
 function mettre(f,st){
-  let m=films.find(x=>x.id===f.id);
+  let m=trouve(f.id)||trouve(f.tk);
   if(!m){m=f;m.ajout=Date.now();films.push(m)}
   if(st==='seen'&&m.st!=='seen'||st==='seen'&&!m.vu)m.vu=Date.now();
   m.st=st;sauver();navigator.storage?.persist?.().catch(()=>{});return m;
@@ -318,17 +467,23 @@ const A={
   type(v){S.type=v;if(S.q)chercher(S.q);else dessiner()},
   duree(v){S.duree=+v;S.tire=null;dessiner()},
   note(v){S.note=+v;S.tire=null;dessiner()},
+  quoi(v){S.quoi=v;S.tire=null;dessiner()},
+  dfmt(v){D.fmt=v;D.genre=D.prov='';charger()},
+  dpays(v){D.pays=v;charger()},
+  dplus(){charger(true)},
   ouvrir(_,b){ouvrir(b.dataset.id)},
+  personne(_,b){pile.push(['p',b.dataset.id]);montrer()},
+  retour(){pile.pop();montrer()},
   fermer(){fiche.close()},
   async plus(_,b){
     b.disabled=true;
-    try{const f=await detail(b.dataset.id),r=S.res?.find(x=>x.id===f.id);if(r?.fr)f.fr=r.fr;
-      if(!films.some(x=>x.id===f.id))mettre(f,'todo');toast(`« ${nom(f)} » ajouté à voir`);if(S.tab==='chercher')b.outerHTML='<span class="doux">À voir</span>';completer(f)}
+    try{const f=await detail(b.dataset.id),r=S.res?.find(x=>x.id===b.dataset.id);if(r?.fr)f.fr=r.fr;
+      if(!trouve(f.id))mettre(f,'todo');toast(`« ${nom(f)} » ajouté à voir`);if(S.tab==='chercher')b.outerHTML='<span class="doux">À voir</span>';completer(f)}
     catch(e){b.disabled=false;toast(e.message)}
   },
   statut(v){F=mettre(F,v);const y=fiche.scrollTop;dessinerFiche();fiche.scrollTop=y},
   noter(v){const m=films.find(x=>x.id===F.id);m.ma=m.ma===+v?null:+v;sauver();fiche.querySelectorAll('.dix button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===m.ma))},
-  retirer(){const i=films.findIndex(x=>x.id===F.id),f=films[i];if(i<0)return;films.splice(i,1);memo.delete(f.id);sauver();fiche.close();toast(`« ${nom(f)} » retiré`,()=>{if(!films.some(x=>x.id===f.id))films.splice(i,0,f);sauver();dessiner()})},
+  retirer(){const i=films.findIndex(x=>x.id===F.id),f=films[i];if(i<0)return;films.splice(i,1);memo.delete(f.id);mt.delete(f.id);mt.delete(f.tk);extras.delete(f.tk);sauver();fiche.close();toast(`« ${nom(f)} » retiré`,()=>{if(!films.some(x=>x.id===f.id))films.splice(i,0,f);sauver();dessiner()})},
   vu(_,b){const f=films.find(x=>x.id===b.dataset.id);mettre(f,'seen');S.tire=null;dessiner();ouvrir(f.id)},
   tirer(){
     const c=candidats();let p=c.filter(f=>!S.dejaTires.includes(f.id));
@@ -338,10 +493,10 @@ const A={
     S.tire=f.id;S.dejaTires.push(f.id);dessiner();
     const z=$('#tirage');z.classList.add('sort');z.scrollIntoView({block:'end',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
   },
-  reglages(){F=null;fiche.innerHTML=`<div class="df"><button class="btn sec" data-a="fermer">Fermer</button><h2>Clé OMDb</h2>${formCle()}
-    <h2>Sauvegarde</h2><p class="doux" style="margin-bottom:12px">Tes listes sont enregistrées sur cet appareil seulement. Garde une copie de temps en temps, ou passe-la sur un autre appareil. La clé n'est pas dans le fichier.</p>
+  reglages(){F=null;pile=[];fiche.innerHTML=`<div class="df"><button class="btn sec" data-a="fermer">Fermer</button><h2>TMDB</h2>${formCle('tmdb')}<h2>OMDb</h2>${formCle('omdb')}
+    <h2>Sauvegarde</h2><p class="doux" style="margin-bottom:12px">Tes listes sont enregistrées sur cet appareil seulement. Garde une copie de temps en temps, ou passe-la sur un autre appareil. Tes clés ne sont pas dans le fichier.</p>
     <div class="actions"><button class="btn sec" data-a="exporter">Exporter mes films</button><button class="btn sec" data-a="importer">Importer</button></div>
-    <h2>Sources</h2><p class="doux">Fiches, notes et affiches : OMDb API. Titres français : Wikidata. Présentations en français : Wikipédia.</p></div>`;fiche.showModal()},
+    <h2>Sources</h2><p class="doux">Fiches, casting et affiches : TMDB. Plateformes : JustWatch. Autres notes : OMDb API. Compléments en français : Wikidata et Wikipédia.</p><p class="doux" style="margin-top:8px">Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.</p></div>`;fiche.showModal()},
   async exporter(){
     if(!films.length)return toast('Aucun film à exporter');
     const file=new File([JSON.stringify({app:'cinematheque',films},null,1)],`cinematheque-${new Date().toLocaleDateString('sv')}.json`,{type:'application/json'});
@@ -354,7 +509,7 @@ $('#fichier').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
   try{const d=JSON.parse(await file.text()),l=(Array.isArray(d)?d:d.films).map(propre).filter(Boolean);let n=0;
     if(!l.length)throw 0;
-    l.forEach(f=>{if(!films.some(x=>x.id===f.id)){films.push(f);n++}});
+    l.forEach(f=>{if(!trouve(f.id)&&!trouve(f.tk)){films.push(f);n++}});
     sauver();dessiner();toast(n?`${n} ${n>1?'titres importés':'titre importé'}`:'Tout était déjà dans tes listes')
   }catch(x){toast("Ce fichier n'est pas une sauvegarde de l'appli")}
 };
@@ -363,19 +518,20 @@ document.addEventListener('click',e=>{
   if(b.dataset.tab){S.tab=b.dataset.tab;dessiner();scrollTo(0,0);return}
   A[b.dataset.a]?.(b.dataset.v,b);
 });
-document.addEventListener('change',e=>{const c=e.target.dataset?.c;if(c){S[c]=e.target.value;if(c==='gsoir')S.tire=null;dessiner()}});
-document.addEventListener('input',e=>{if(e.target.id==='avis'&&F){const m=films.find(x=>x.id===F.id);if(m){m.avis=e.target.value;sauver()}}});
+document.addEventListener('change',e=>{const dd=e.target.dataset?.d;if(dd){D[dd]=e.target.value;charger();return}const c=e.target.dataset?.c;if(c){S[c]=e.target.value;if(c==='gsoir')S.tire=null;dessiner()}});
+document.addEventListener('input',e=>{if(e.target.id==='avis'&&F){const m=trouve(F.id);if(m){m.avis=e.target.value;sauver()}}});
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
   if(f.dataset.f==='chercher'){const q=f.q.value.trim();if(q.length<2)return;f.q.blur();chercher(q)}
   if(f.dataset.f==='cle'){
     const k=f.k.value.trim(),m=f.querySelector('.msg'),b=f.querySelector('button');if(!k)return;
     m.className='msg';m.textContent='Vérification…';b.disabled=true;
-    try{await omdb({i:'tt0111161'},k);cle=k;sauverCle();if(fiche.open)fiche.close();S.tab='chercher';S.msg='';dessiner();toast('Clé enregistrée, tu peux chercher')}
+    try{const n=f.dataset.k;if(n==='tmdb')await tmdb('configuration',{},k);else await omdb({i:'tt0111161'},k);cles[n]=k;sauverCle();if(n==='tmdb'){D.etat='';D.page=0;S.res=null}
+      if(fiche.open){m.textContent='Clé enregistrée.';b.disabled=false}else{S.msg='';dessiner()}toast('Clé enregistrée')}
     catch(x){m.className='msg err';m.textContent=x.message;b.disabled=false}
   }
 });
-fiche.addEventListener('close',()=>{F=null;ouvrir.n++;dessiner()});
+fiche.addEventListener('close',()=>{F=null;pile=[];jeton++;const y=scrollY;dessiner();scrollTo(0,y)});
 dessiner();
 </script>
 </body>
